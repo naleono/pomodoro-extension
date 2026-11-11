@@ -9,6 +9,8 @@ let active = false;
 // Empty variable for storing interval ID
 let intervalID;
 
+// store finish time and compare it with the current time using Date.now().
+
 // 25min = 1500 seconds
 const startTime = 1500;
 let remainingTime = startTime; // time in seconds
@@ -39,10 +41,33 @@ function countDown() {
 // Start timer and store ID in variable
 function startTimer() {
   displayTime();
+  // const date = new Date();
+  // console.log(Date.now());
+
+  // Chrome alarms - to do
+  // const minutes = parseFloat(event.target.value);
+  // chrome.action.setBadgeText({ text: "ON" });
+  // chrome.alarms.create({ delayInMinutes: minutes });
+  // chrome.storage.sync.set({ minutes: minutes });
+  // window.close();
+
   active = true;
   startButton.textContent = "PAUSE";
   resetButton.style.display = "none";
   intervalID = setInterval(countDown, 1000);
+}
+
+async function saveTime() {
+  console.log("attempting to save to storage...");
+  await chrome.storage.session.set({ remainingTime: remainingTime });
+  console.log("remainingTime saved!");
+}
+
+async function loadTime() {
+  console.log("attempting to retrieve from storage...");
+  // const result = await chrome.storage.session.get(["remainingTime"]);
+  const result = await chrome.storage.session.get();
+  console.log("remainingTime retrieved! -> ", result);
 }
 
 function pauseTimer() {
@@ -51,6 +76,8 @@ function pauseTimer() {
   startButton.textContent = "Continue";
 
   resetButton.style.display = "block";
+
+  saveTime();
 
   console.log("PAUSED.");
 }
@@ -81,8 +108,22 @@ resetButton.addEventListener("click", function () {
   resetTimer();
 });
 
+// Testing purposes
+function createDataButton() {
+  if (!document.getElementById("viewDataButton")) {
+    const viewDataButton = document.createElement("button");
+    viewDataButton.textContent = "Data";
+    viewDataButton.id = "viewDataButton";
+    document.body.appendChild(viewDataButton);
+
+    viewDataButton.addEventListener("click", loadTime);
+  }
+}
+createDataButton();
+
 startButton.addEventListener("click", function () {
   // statusText.textContent = "CLICKED!";
+
   if (!active) {
     startTimer();
     statusText.textContent = "TICKING...";
