@@ -5,6 +5,7 @@ let statusText = document.getElementById("status");
 
 resetButton.style.display = "none"; // hide reset button
 let active = false;
+let started = false;
 
 // Empty variable for storing interval ID
 let intervalID;
@@ -12,8 +13,11 @@ let intervalID;
 // store finish time and compare it with the current time using Date.now().
 
 // 25min = 1500 seconds
-const startTime = 1500;
-let remainingTime = startTime; // time in seconds
+const startTimerDuration = 1500;
+let remainingTime = startTimerDuration; // time in seconds
+let finishTimestamp;
+
+// let testingCalc;
 
 displayTime();
 
@@ -24,10 +28,14 @@ function displayTime() {
   timer.textContent = min + ":" + sec.toString().padStart(2, "0");
 }
 
-console.log("Start time: " + startTime);
+console.log("Start time duration: " + startTimerDuration);
 
 function countDown() {
-  remainingTime -= 1;
+  remainingTime = Math.ceil((finishTimestamp - Date.now()) / 1000);
+
+  console.log("----- inside countDown(), remainingTime: " + remainingTime);
+
+  // remainingTime -= 1;
 
   if (remainingTime == 0) startButton.style.display = "none"; // prevent pausing at 0 sec
 
@@ -41,15 +49,6 @@ function countDown() {
 // Start timer and store ID in variable
 function startTimer() {
   displayTime();
-  // const date = new Date();
-  // console.log(Date.now());
-
-  // Chrome alarms - to do
-  // const minutes = parseFloat(event.target.value);
-  // chrome.action.setBadgeText({ text: "ON" });
-  // chrome.alarms.create({ delayInMinutes: minutes });
-  // chrome.storage.sync.set({ minutes: minutes });
-  // window.close();
 
   active = true;
   startButton.textContent = "PAUSE";
@@ -57,17 +56,26 @@ function startTimer() {
   intervalID = setInterval(countDown, 1000);
 }
 
-async function saveTime() {
+async function saveTime(timestamp) {
   console.log("attempting to save to storage...");
-  await chrome.storage.session.set({ remainingTime: remainingTime });
-  console.log("remainingTime saved!");
+  // await chrome.storage.session.set({ remainingTime: remainingTime });
+  // console.log("remainingTime saved!");
+
+  await chrome.storage.session.set({
+    timestamp: timestamp,
+    finishTimestamp: finishTimestamp,
+  });
+  console.log("starting & finish timestamp saved!");
 }
 
 async function loadTime() {
   console.log("attempting to retrieve from storage...");
   // const result = await chrome.storage.session.get(["remainingTime"]);
   const result = await chrome.storage.session.get();
-  console.log("remainingTime retrieved! -> ", result);
+  // console.log("timestamp retrieved! -> ", result);
+  console.log(
+    `timestamp retrieved -> timestamp: ${result.timestamp} | finishTimestamp: ${result.finishTimestamp}`,
+  );
 }
 
 function pauseTimer() {
@@ -77,7 +85,9 @@ function pauseTimer() {
 
   resetButton.style.display = "block";
 
-  saveTime();
+  // finishTimestamp =
+
+  // saveTime();
 
   console.log("PAUSED.");
 }
@@ -85,7 +95,7 @@ function pauseTimer() {
 function timerEndStatus() {
   clearInterval(intervalID);
   timer.textContent = "DONE!";
-  remainingTime = startTime;
+  remainingTime = startTimerDuration;
   active = false;
   startButton.style.display = "none"; // hide
   resetButton.style.display = "block"; // unhide
@@ -95,7 +105,7 @@ function timerEndStatus() {
 
 function resetTimer() {
   // active = false;
-  remainingTime = startTime;
+  remainingTime = startTimerDuration;
   displayTime();
   startButton.style.display = "block"; // unhide
   startButton.textContent = "Start!";
@@ -123,6 +133,27 @@ createDataButton();
 
 startButton.addEventListener("click", function () {
   // statusText.textContent = "CLICKED!";
+
+  if (!started) {
+    const timestamp = Date.now();
+    console.log("timestamp: ", timestamp);
+
+    finishTimestamp = timestamp + startTimerDuration * 1000;
+    console.log("calculated finishTimestamp: ", finishTimestamp);
+
+    console.log("CALCULATED DURATION: ", (finishTimestamp - timestamp) / 1000);
+
+    saveTime(timestamp);
+
+    started = true;
+  }
+
+  // Chrome alarms - to do
+  // const minutes = parseFloat(event.target.value);
+  // chrome.action.setBadgeText({ text: "ON" });
+  // chrome.alarms.create({ delayInMinutes: minutes });
+  // chrome.storage.sync.set({ minutes: minutes });
+  // window.close();
 
   if (!active) {
     startTimer();
