@@ -17,14 +17,13 @@ const startTimerDuration = 1500;
 let remainingTime = startTimerDuration; // time in seconds
 let finishTimestamp;
 
-// let testingCalc;
-
-displayTime();
+startButton.style.display = "none"; // hide [Prevents Start btn from showing before loadTime() finishes.]
+loadTime();
 
 function displayTime() {
   let min = Math.floor(remainingTime / 60);
   let sec = remainingTime % 60;
-  console.log(remainingTime);
+  console.log("inside displayTime(): " + remainingTime);
   timer.textContent = min + ":" + sec.toString().padStart(2, "0");
 }
 
@@ -33,9 +32,7 @@ console.log("Start time duration: " + startTimerDuration);
 function countDown() {
   remainingTime = Math.ceil((finishTimestamp - Date.now()) / 1000);
 
-  console.log("----- inside countDown(), remainingTime: " + remainingTime);
-
-  // remainingTime -= 1;
+  console.log("-- inside countDown(), remainingTime: ", remainingTime);
 
   if (remainingTime == 0) startButton.style.display = "none"; // prevent pausing at 0 sec
 
@@ -48,7 +45,7 @@ function countDown() {
 
 // Start timer and store ID in variable
 function startTimer() {
-  displayTime();
+  // displayTime();
 
   active = true;
   startButton.textContent = "PAUSE";
@@ -56,40 +53,54 @@ function startTimer() {
   intervalID = setInterval(countDown, 1000);
 }
 
-async function saveTime(timestamp) {
+async function saveTime() {
   console.log("attempting to save to storage...");
-  // await chrome.storage.session.set({ remainingTime: remainingTime });
-  // console.log("remainingTime saved!");
 
   await chrome.storage.session.set({
-    timestamp: timestamp,
     finishTimestamp: finishTimestamp,
+    remainingTime: remainingTime,
   });
-  console.log("starting & finish timestamp saved!");
+  console.log(
+    "finish timestamp, & remainingTime saved!\n<----------------------------------------->",
+  );
 }
 
 async function loadTime() {
   console.log("attempting to retrieve from storage...");
-  // const result = await chrome.storage.session.get(["remainingTime"]);
+
   const result = await chrome.storage.session.get();
-  // console.log("timestamp retrieved! -> ", result);
   console.log(
-    `timestamp retrieved -> timestamp: ${result.timestamp} | finishTimestamp: ${result.finishTimestamp}`,
+    `timestamps retrieved -> finishTimestamp: ${result.finishTimestamp} | remainingTime: ${result.remainingTime}`,
   );
+
+  if (result.finishTimestamp == undefined) {
+    console.log("started status: ", started);
+    startButton.style.display = "block"; // unhide
+    console.log("start button loaded.");
+  } else {
+    started = true;
+    startButton.style.display = "block"; // unhide
+    startButton.textContent = "Continue";
+    resetButton.style.display = "block"; // unhide
+    remainingTime = result.remainingTime;
+    console.log("inside loadTime(): remainingTime is ", remainingTime);
+  }
+
+  displayTime();
 }
 
 function pauseTimer() {
+  console.log("****** PAUSED.");
   clearInterval(intervalID);
   active = false;
   startButton.textContent = "Continue";
 
-  resetButton.style.display = "block";
+  resetButton.style.display = "block"; // unhide
 
-  // finishTimestamp =
+  remainingTime = Math.ceil((finishTimestamp - Date.now()) / 1000);
 
-  // saveTime();
-
-  console.log("PAUSED.");
+  // Save remaining time?
+  saveTime();
 }
 
 function timerEndStatus() {
@@ -103,15 +114,21 @@ function timerEndStatus() {
   console.log("done. time for reset. Active status: " + active);
 }
 
-function resetTimer() {
-  // active = false;
+async function resetTimer() {
+  resetButton.style.display = "none"; // hide
+  const result = await chrome.storage.session.clear();
+  if (result == undefined) {
+    console.log("Storage cleared!");
+  } else {
+    console.error("Storage not cleared. Timer not reset.");
+  }
   remainingTime = startTimerDuration;
+  started = false;
   displayTime();
+  console.log("<----------------------------------------->");
   startButton.style.display = "block"; // unhide
   startButton.textContent = "Start!";
-  resetButton.style.display = "none"; // hide
   statusText.textContent = "Ready to focus :)";
-  console.log("Timer Reset to " + timer.textContent);
 }
 
 resetButton.addEventListener("click", function () {
@@ -122,31 +139,23 @@ resetButton.addEventListener("click", function () {
 function createDataButton() {
   if (!document.getElementById("viewDataButton")) {
     const viewDataButton = document.createElement("button");
-    viewDataButton.textContent = "Data";
+    viewDataButton.textContent = "Data (ONLY use when paused)";
     viewDataButton.id = "viewDataButton";
     document.body.appendChild(viewDataButton);
 
-    viewDataButton.addEventListener("click", loadTime);
+    viewDataButton.addEventListener("click", async () => {
+      console.log("* Data bttn pressed, attempting to retrieve from storage *");
+      const result = await chrome.storage.session.get();
+      console.log(
+        `timestamps retrieved -> finishTimestamp: ${result.finishTimestamp} | remainingTime: ${result.remainingTime}`,
+      );
+    });
   }
 }
 createDataButton();
 
 startButton.addEventListener("click", function () {
   // statusText.textContent = "CLICKED!";
-
-  if (!started) {
-    const timestamp = Date.now();
-    console.log("timestamp: ", timestamp);
-
-    finishTimestamp = timestamp + startTimerDuration * 1000;
-    console.log("calculated finishTimestamp: ", finishTimestamp);
-
-    console.log("CALCULATED DURATION: ", (finishTimestamp - timestamp) / 1000);
-
-    saveTime(timestamp);
-
-    started = true;
-  }
 
   // Chrome alarms - to do
   // const minutes = parseFloat(event.target.value);
@@ -156,8 +165,28 @@ startButton.addEventListener("click", function () {
   // window.close();
 
   if (!active) {
-    startTimer();
-    statusText.textContent = "TICKING...";
+    if (!started) {
+      // If first time starting timer
+      const firstTimestamp = Date.now();
+      console.log("firstTimestamp: ", firstTimestamp);
+
+      finishTimestamp = firstTimestamp + startTimerDuration * 1000;
+      console.log("calculated finishTimestamp: ", finishTimestamp);
+
+      console.log(
+        "CALCULATED DURATION: ",
+        (finishTimestamp - firstTimestamp) / 1000,
+      );
+      saveTime();
+      startTimer();
+      statusText.textContent = "TICKING...";
+      started = true;
+    } else {
+      // Otherwise, continue from pause
+      finishTimestamp = Date.now() + remainingTime * 1000;
+      startTimer();
+      statusText.textContent = "TICKING...";
+    }
   } else {
     pauseTimer();
     statusText.textContent = "PAUSED!";
