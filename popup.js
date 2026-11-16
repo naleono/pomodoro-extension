@@ -1,6 +1,8 @@
+let timerDiv = document.getElementById("timer-div");
 let timer = document.getElementById("timer");
 const startButton = document.getElementById("start");
 const resetButton = document.getElementById("reset");
+const retryLoadButton = document.getElementById("retry-load");
 let statusText = document.getElementById("status");
 
 resetButton.style.display = "none"; // hide reset button
@@ -14,6 +16,7 @@ let intervalID;
 
 // 25min = 1500 seconds
 const startTimerDuration = 1500;
+console.log("Start time duration: " + startTimerDuration);
 let remainingTime = startTimerDuration; // time in seconds
 let finishTimestamp;
 
@@ -26,8 +29,6 @@ function displayTime() {
   console.log("inside displayTime(): " + remainingTime);
   timer.textContent = min + ":" + sec.toString().padStart(2, "0");
 }
-
-console.log("Start time duration: " + startTimerDuration);
 
 function countDown() {
   remainingTime = Math.ceil((finishTimestamp - Date.now()) / 1000);
@@ -45,8 +46,6 @@ function countDown() {
 
 // Start timer and store ID in variable
 function startTimer() {
-  // displayTime();
-
   active = true;
   startButton.textContent = "PAUSE";
   resetButton.style.display = "none";
@@ -56,29 +55,54 @@ function startTimer() {
 async function saveTime() {
   console.log("attempting to save to storage...");
 
-  await chrome.storage.session.set({
-    finishTimestamp: finishTimestamp,
-    remainingTime: remainingTime,
-  });
+  try {
+    startButton.style.display = "none";
+    await chrome.storage.session.set({
+      finishTimestamp: finishTimestamp,
+      remainingTime: remainingTime,
+    });
+  } catch (err) {
+    console.log(err);
+    clearInterval(intervalID);
+    active = false;
+    startButton.style.display = "none";
+    resetButton.style.display = "block"; // unhide
+    resetButton.textContent = "Reset";
+    statusText.textContent = "Saving to storage failed. Reset timer.";
+    return false; // exit method
+  }
   console.log(
     "finish timestamp, & remainingTime saved!\n<----------------------------------------->",
   );
+  startButton.style.display = "block";
+  return true;
 }
 
 async function loadTime() {
   console.log("attempting to retrieve from storage...");
+  let result;
 
-  const result = await chrome.storage.session.get();
-  console.log(
-    `timestamps retrieved -> finishTimestamp: ${result.finishTimestamp} | remainingTime: ${result.remainingTime}`,
-  );
+  try {
+    result = await chrome.storage.session.get();
+    console.log(
+      `timestamps retrieved -> finishTimestamp: ${result.finishTimestamp} | remainingTime: ${result.remainingTime}`,
+    );
+  } catch (err) {
+    console.log(err);
+    statusText.textContent = "Loading failed. Please retry.";
+    retryLoadButton.hidden = false; // show
+    return; // exit method
+  }
 
+  timerDiv.hidden = false; // show
   if (result.finishTimestamp == undefined) {
     console.log("started status: ", started);
     startButton.style.display = "block"; // unhide
     console.log("start button loaded.");
+    statusText.textContent = "Ready to focus :)";
   } else {
     started = true;
+    statusText.textContent = "PAUSED!";
     startButton.style.display = "block"; // unhide
     startButton.textContent = "Continue";
     resetButton.style.display = "block"; // unhide
@@ -89,18 +113,25 @@ async function loadTime() {
   displayTime();
 }
 
-function pauseTimer() {
+retryLoadButton.addEventListener("click", function () {
+  retryLoadButton.hidden = true;
+  loadTime();
+});
+
+async function pauseTimer() {
   console.log("****** PAUSED.");
   clearInterval(intervalID);
   active = false;
-  startButton.textContent = "Continue";
-
-  resetButton.style.display = "block"; // unhide
 
   remainingTime = Math.ceil((finishTimestamp - Date.now()) / 1000);
 
-  // Save remaining time?
-  saveTime();
+  const succeeded = await saveTime();
+
+  if (succeeded) {
+    statusText.textContent = "PAUSED!";
+    startButton.textContent = "Continue";
+    resetButton.style.display = "block"; // unhide
+  }
 }
 
 function timerEndStatus() {
@@ -115,19 +146,26 @@ function timerEndStatus() {
 }
 
 async function resetTimer() {
+  startButton.style.display = "none"; // hide
   resetButton.style.display = "none"; // hide
-  const result = await chrome.storage.session.clear();
-  if (result == undefined) {
-    console.log("Storage cleared!");
-  } else {
-    console.error("Storage not cleared. Timer not reset.");
+
+  try {
+    await chrome.storage.session.clear();
+  } catch (err) {
+    console.error(err);
+    resetButton.style.display = "block"; // show
+    resetButton.textContent = "Reset failed. Retry?";
+    return; // exit method
   }
+
+  console.log("Storage cleared!");
   remainingTime = startTimerDuration;
   started = false;
   displayTime();
   console.log("<----------------------------------------->");
   startButton.style.display = "block"; // unhide
   startButton.textContent = "Start!";
+  resetButton.textContent = "RESET"; // reset RESET button just in case of failed attempt
   statusText.textContent = "Ready to focus :)";
 }
 
@@ -154,9 +192,7 @@ function createDataButton() {
 }
 createDataButton();
 
-startButton.addEventListener("click", function () {
-  // statusText.textContent = "CLICKED!";
-
+startButton.addEventListener("click", async function () {
   // Chrome alarms - to do
   // const minutes = parseFloat(event.target.value);
   // chrome.action.setBadgeText({ text: "ON" });
@@ -177,8 +213,12 @@ startButton.addEventListener("click", function () {
         "CALCULATED DURATION: ",
         (finishTimestamp - firstTimestamp) / 1000,
       );
-      saveTime();
-      startTimer();
+      const succeeded = await saveTime();
+      if (!succeeded) {
+        return; // exit event listener
+      } else {
+        startTimer();
+      }
       statusText.textContent = "TICKING...";
       started = true;
     } else {
@@ -189,6 +229,5 @@ startButton.addEventListener("click", function () {
     }
   } else {
     pauseTimer();
-    statusText.textContent = "PAUSED!";
   }
 });
