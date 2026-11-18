@@ -6,17 +6,16 @@ const retryLoadButton = document.getElementById("retry-load");
 let statusText = document.getElementById("status");
 
 resetButton.style.display = "none"; // hide reset button
+
 let active = false;
 let started = false;
 
 // Empty variable for storing interval ID
 let intervalID;
 
-// store finish time and compare it with the current time using Date.now().
-
 // 25min = 1500 seconds
 const startTimerDuration = 1500;
-console.log("Start time duration: " + startTimerDuration);
+// console.log("Start time duration: " + startTimerDuration);
 let remainingTime = startTimerDuration; // time in seconds
 let finishTimestamp;
 
@@ -46,7 +45,7 @@ function countDown() {
 
 // Start timer and store ID in variable
 function startTimer() {
-  active = true;
+  // active = true;
   startButton.textContent = "PAUSE";
   resetButton.style.display = "none";
   intervalID = setInterval(countDown, 1000);
@@ -60,6 +59,8 @@ async function saveTime() {
     await chrome.storage.session.set({
       finishTimestamp: finishTimestamp,
       remainingTime: remainingTime,
+      active: active,
+      started: started,
     });
   } catch (err) {
     console.log(err);
@@ -85,8 +86,11 @@ async function loadTime() {
   try {
     result = await chrome.storage.session.get();
     console.log(
-      `timestamps retrieved -> finishTimestamp: ${result.finishTimestamp} | remainingTime: ${result.remainingTime}`,
+      `timestamps retrieved -> finishTimestamp: ${result.finishTimestamp} | remainingTime: ${result.remainingTime} | active: ${result.active} | started: ${result.started}`,
     );
+    finishTimestamp = result.finishTimestamp;
+    active = result.active;
+    started = result.started;
   } catch (err) {
     console.log(err);
     statusText.textContent = "Loading failed. Please retry.";
@@ -96,12 +100,30 @@ async function loadTime() {
 
   timerDiv.hidden = false; // show
   if (result.finishTimestamp == undefined) {
+    // CASE 1: BRAND NEW TIMER
+    started = false;
+    active = false;
+    console.log("CASE 1: BRAND NEW....................");
     console.log("started status: ", started);
     startButton.style.display = "block"; // unhide
-    console.log("start button loaded.");
     statusText.textContent = "Ready to focus :)";
+  } else if (result.active == true) {
+    // CASE 2: STARTED, CURRENTLY TICKING
+    console.log("CASE 2: CURRENTLY TICKING ;)....................");
+    // do something - need to load start button (labeled as 'pause')
+    startButton.style.display = "block"; // unhide
+    statusText.textContent = "TICKING...";
+    remainingTime = Math.ceil((finishTimestamp - Date.now()) / 1000);
+    if (remainingTime <= 0) {
+      timerEndStatus();
+      return;
+    }
+    startTimer();
+    console.log("inside loadTime(): remainingTime is ", remainingTime);
   } else {
-    started = true;
+    // CASE 3: STARTED, PAUSED
+    // started = true; // i dont think i need this line *
+    console.log("CASE 3: CURRENTLY PAUSED....................");
     statusText.textContent = "PAUSED!";
     startButton.style.display = "block"; // unhide
     startButton.textContent = "Continue";
@@ -213,6 +235,8 @@ startButton.addEventListener("click", async function () {
         "CALCULATED DURATION: ",
         (finishTimestamp - firstTimestamp) / 1000,
       );
+      active = true;
+      started = true;
       const succeeded = await saveTime();
       if (!succeeded) {
         return; // exit event listener
@@ -220,11 +244,18 @@ startButton.addEventListener("click", async function () {
         startTimer();
       }
       statusText.textContent = "TICKING...";
-      started = true;
     } else {
-      // Otherwise, continue from pause
+      // Otherwise, continuing from pause
       finishTimestamp = Date.now() + remainingTime * 1000;
-      startTimer();
+      console.log("inside listener HEHEHEH: ", finishTimestamp);
+      // startTimer();
+      active = true;
+      const succeeded = await saveTime();
+      if (!succeeded) {
+        return; // exit event listener
+      } else {
+        startTimer();
+      }
       statusText.textContent = "TICKING...";
     }
   } else {
