@@ -14,7 +14,7 @@ let started = false;
 let intervalID;
 
 // 25min = 1500 seconds
-const startTimerDuration = 1500;
+const startTimerDuration = 9;
 // console.log("Start time duration: " + startTimerDuration);
 let remainingTime = startTimerDuration; // time in seconds
 let finishTimestamp;
@@ -44,11 +44,45 @@ function countDown() {
 }
 
 // Start timer and store ID in variable
-function startTimer() {
+async function startTimer() {
   // active = true;
+
+  const succeeded = await createAlarm();
+  if (!succeeded) {
+    return; // exit event listener
+  }
+
+  startButton.style.display = "block"; // unhide
   startButton.textContent = "PAUSE";
   resetButton.style.display = "none";
   intervalID = setInterval(countDown, 1000);
+}
+
+// Create alarm
+async function createAlarm() {
+  console.log("CREATED ALARM 😈");
+  try {
+    await browser.alarms.create("pom-alarm", {
+      when: finishTimestamp,
+    });
+    return true;
+  } catch (err) {
+    console.error(err);
+    clearInterval(intervalID);
+    active = false;
+    startButton.style.display = "none";
+    resetButton.style.display = "block"; // unhide
+    resetButton.textContent = "Reset";
+    statusText.textContent = "Alarm creation failed. Reset timer.";
+    return false;
+  }
+}
+
+async function delayAlarm() {
+  const alarm = await browser.alarms.get("pom-alarm");
+  if (!alarm) return false;
+
+  return await browser.alarms.clear("pom-alarm");
 }
 
 async function saveTime() {
@@ -75,7 +109,7 @@ async function saveTime() {
   console.log(
     "finish timestamp, & remainingTime saved!\n<----------------------------------------->",
   );
-  startButton.style.display = "block";
+
   return true;
 }
 
@@ -111,15 +145,14 @@ async function loadTime() {
     // CASE 2: STARTED, CURRENTLY TICKING
     console.log("CASE 2: CURRENTLY TICKING ;)....................");
     // do something - need to load start button (labeled as 'pause')
-    startButton.style.display = "block"; // unhide
     statusText.textContent = "TICKING...";
     remainingTime = Math.ceil((finishTimestamp - Date.now()) / 1000);
+    console.log("inside loadTime(): remainingTime is ", remainingTime);
     if (remainingTime <= 0) {
       timerEndStatus();
       return;
     }
-    startTimer();
-    console.log("inside loadTime(): remainingTime is ", remainingTime);
+    await startTimer();
   } else {
     // CASE 3: STARTED, PAUSED
     // started = true; // i dont think i need this line *
@@ -142,6 +175,9 @@ retryLoadButton.addEventListener("click", function () {
 
 async function pauseTimer() {
   console.log("****** PAUSED.");
+
+  delayAlarm();
+
   clearInterval(intervalID);
   active = false;
 
@@ -150,6 +186,7 @@ async function pauseTimer() {
   const succeeded = await saveTime();
 
   if (succeeded) {
+    startButton.style.display = "block"; // unhide
     statusText.textContent = "PAUSED!";
     startButton.textContent = "Continue";
     resetButton.style.display = "block"; // unhide
@@ -241,22 +278,21 @@ startButton.addEventListener("click", async function () {
       if (!succeeded) {
         return; // exit event listener
       } else {
-        startTimer();
+        statusText.textContent = "TICKING...";
+        await startTimer();
       }
-      statusText.textContent = "TICKING...";
     } else {
       // Otherwise, continuing from pause
       finishTimestamp = Date.now() + remainingTime * 1000;
       console.log("inside listener HEHEHEH: ", finishTimestamp);
-      // startTimer();
       active = true;
       const succeeded = await saveTime();
       if (!succeeded) {
         return; // exit event listener
       } else {
-        startTimer();
+        statusText.textContent = "TICKING...";
+        await startTimer();
       }
-      statusText.textContent = "TICKING...";
     }
   } else {
     pauseTimer();
