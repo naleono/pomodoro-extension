@@ -70,10 +70,19 @@ async function createAlarm() {
     console.error(err);
     clearInterval(intervalID);
     active = false;
+    const succeeded = await saveTime();
+
+    if (!succeeded) {
+      statusText.textContent =
+        "Alarm creation & saving to storage failed failed. Reset timer.";
+    } else {
+      statusText.textContent = "Alarm creation failed. Reset timer.";
+    }
+
     startButton.style.display = "none";
     resetButton.style.display = "block"; // unhide
     resetButton.textContent = "Reset";
-    statusText.textContent = "Alarm creation failed. Reset timer.";
+
     return false;
   }
 }
