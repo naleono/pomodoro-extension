@@ -9,12 +9,13 @@ resetButton.style.display = "none"; // hide reset button
 
 let active = false;
 let started = false;
+let delayed; // alarm clear status
 
 // Empty variable for storing interval ID
 let intervalID;
 
 // 25min = 1500 seconds
-const startTimerDuration = 9;
+const startTimerDuration = 1500;
 // console.log("Start time duration: " + startTimerDuration);
 let remainingTime = startTimerDuration; // time in seconds
 let finishTimestamp;
@@ -74,7 +75,7 @@ async function createAlarm() {
 
     if (!succeeded) {
       statusText.textContent =
-        "Alarm creation & saving to storage failed failed. Reset timer.";
+        "Alarm creation & saving to storage failed. Reset timer.";
     } else {
       statusText.textContent = "Alarm creation failed. Reset timer.";
     }
@@ -88,10 +89,28 @@ async function createAlarm() {
 }
 
 async function delayAlarm() {
-  const alarm = await browser.alarms.get("pom-alarm");
-  if (!alarm) return false;
+  let clearAttempt;
+  let alarm;
 
-  return await browser.alarms.clear("pom-alarm");
+  try {
+    alarm = await browser.alarms.get("pom-alarm");
+    // if no alarm founda
+    if (!alarm) {
+      console.log("no alarm found! [inside: delayAlarm()]");
+      return "not found";
+    }
+    clearAttempt = await browser.alarms.clear("pom-alarm");
+    if (!clearAttempt) {
+      console.log("alarm not cleared! [inside: delayAlarm()]");
+      return "not cleared";
+    }
+    console.log("alarm successfully cleared!");
+    return "cleared";
+  } catch (err) {
+    console.log(err);
+    statusText.textContent = "Failure to clear alarm.";
+    return "error";
+  }
 }
 
 async function saveTime() {
@@ -153,7 +172,6 @@ async function loadTime() {
   } else if (result.active == true) {
     // CASE 2: STARTED, CURRENTLY TICKING
     console.log("CASE 2: CURRENTLY TICKING ;)....................");
-    // do something - need to load start button (labeled as 'pause')
     statusText.textContent = "TICKING...";
     remainingTime = Math.ceil((finishTimestamp - Date.now()) / 1000);
     console.log("inside loadTime(): remainingTime is ", remainingTime);
@@ -164,7 +182,6 @@ async function loadTime() {
     await startTimer();
   } else {
     // CASE 3: STARTED, PAUSED
-    // started = true; // i dont think i need this line *
     console.log("CASE 3: CURRENTLY PAUSED....................");
     statusText.textContent = "PAUSED!";
     startButton.style.display = "block"; // unhide
@@ -184,21 +201,33 @@ retryLoadButton.addEventListener("click", function () {
 
 async function pauseTimer() {
   console.log("****** PAUSED.");
-
-  delayAlarm();
+  startButton.style.display = "none"; // hide
 
   clearInterval(intervalID);
   active = false;
-
   remainingTime = Math.ceil((finishTimestamp - Date.now()) / 1000);
 
+  delayed = await delayAlarm();
   const succeeded = await saveTime();
 
-  if (succeeded) {
+  if (succeeded && delayed === "cleared") {
+    console.log("both saving & alarm delay successful!");
     startButton.style.display = "block"; // unhide
     statusText.textContent = "PAUSED!";
     startButton.textContent = "Continue";
     resetButton.style.display = "block"; // unhide
+  } else if (succeeded) {
+    console.log("saving successful, BUT alarm delay failed");
+    resetButton.style.display = "block"; // unhide
+    statusText.textContent =
+      "Pausing failed (alarm not cleared). Please reset timer.";
+  } else {
+    console.log("saving failed");
+    startButton.style.display = "none"; // hide
+    resetButton.style.display = "block"; // unhide
+    resetButton.textContent = "Reset";
+    statusText.textContent =
+      "Pausing failed. Please reset timer and try again.";
   }
 }
 
@@ -217,12 +246,28 @@ async function resetTimer() {
   startButton.style.display = "none"; // hide
   resetButton.style.display = "none"; // hide
 
-  try {
-    await chrome.storage.session.clear();
-  } catch (err) {
-    console.error(err);
+  delayed = await delayAlarm();
+
+  // if alarm cleared, not found, or not cleared
+  if (
+    delayed === "cleared" ||
+    delayed === "not found" ||
+    delayed === "not cleared"
+  ) {
+    try {
+      await chrome.storage.session.clear();
+    } catch (err) {
+      console.error(err);
+      resetButton.style.display = "block"; // show
+      resetButton.textContent = "Reset failed. Retry?";
+      return; // exit method
+    }
+  }
+
+  // if error when clearing alarm, offer retry (reset)
+  else {
     resetButton.style.display = "block"; // show
-    resetButton.textContent = "Reset failed. Retry?";
+    resetButton.textContent = "Alarm clearing failed. Retry?";
     return; // exit method
   }
 
@@ -242,32 +287,25 @@ resetButton.addEventListener("click", function () {
 });
 
 // Testing purposes
-function createDataButton() {
-  if (!document.getElementById("viewDataButton")) {
-    const viewDataButton = document.createElement("button");
-    viewDataButton.textContent = "Data (ONLY use when paused)";
-    viewDataButton.id = "viewDataButton";
-    document.body.appendChild(viewDataButton);
+// function createDataButton() {
+//   if (!document.getElementById("viewDataButton")) {
+//     const viewDataButton = document.createElement("button");
+//     viewDataButton.textContent = "Data (ONLY use when paused)";
+//     viewDataButton.id = "viewDataButton";
+//     document.body.appendChild(viewDataButton);
 
-    viewDataButton.addEventListener("click", async () => {
-      console.log("* Data bttn pressed, attempting to retrieve from storage *");
-      const result = await chrome.storage.session.get();
-      console.log(
-        `timestamps retrieved -> finishTimestamp: ${result.finishTimestamp} | remainingTime: ${result.remainingTime}`,
-      );
-    });
-  }
-}
-createDataButton();
+//     viewDataButton.addEventListener("click", async () => {
+//       console.log("* Data bttn pressed, attempting to retrieve from storage *");
+//       const result = await chrome.storage.session.get();
+//       console.log(
+//         `timestamps retrieved -> finishTimestamp: ${result.finishTimestamp} | remainingTime: ${result.remainingTime}`,
+//       );
+//     });
+//   }
+// }
+// createDataButton();
 
 startButton.addEventListener("click", async function () {
-  // Chrome alarms - to do
-  // const minutes = parseFloat(event.target.value);
-  // chrome.action.setBadgeText({ text: "ON" });
-  // chrome.alarms.create({ delayInMinutes: minutes });
-  // chrome.storage.sync.set({ minutes: minutes });
-  // window.close();
-
   if (!active) {
     if (!started) {
       // If first time starting timer
