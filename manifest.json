@@ -1,5 +1,3 @@
-// Required. Lists important information about the structure & behavior of the extension.
-// Icons required for Chrome Web Store distribution. (see step 2: https://developer.chrome.com/docs/extensions/get-started/tutorial/scripts-on-every-tab#overview)
 {
     "name": "Pomodoro Timer",
     "description": "A simple Pomodoro timer.",
