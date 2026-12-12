@@ -4,7 +4,7 @@ browser.alarms.onAlarm.addListener((alarm) => {
 
     browser.notifications.create("timer-done", {
       type: "basic",
-      iconUrl: browser.runtime.getURL("hello_extensions.png"),
+      iconUrl: browser.runtime.getURL("images/tomato_icon.png"),
       title: "Timer is done!",
       message: "Time for a break :)",
     });

@@ -7,7 +7,7 @@
     "manifest_version": 3,
     "action": {
         "default_popup": "popup.html",
-        "default_icon": "hello_extensions.png"
+        "default_icon": "images/tomato_icon.png"
     },
     "permissions": [
         "storage",
